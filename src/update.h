@@ -1,7 +1,7 @@
 #pragma once
 #include "store.h"
 
-constexpr auto appVersion = L"1.2.0";
+constexpr auto appVersion = L"1.2.1";
 
 struct UpdateRelease {
     std::wstring tag;

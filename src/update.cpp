@@ -154,7 +154,7 @@ std::optional<UpdateRelease> newerRelease(const std::string& json) {
         throw Failure{L"GitHub вернул некорректное описание релиза."};
     const auto tag = stringField(root, "tag_name");
     const auto latest = version(tag);
-    const auto installed = version("v1.2.0");
+    const auto installed = version("v1.2.1");
     if (!latest) throw Failure{L"Номер версии GitHub имеет неподдерживаемый формат."};
     if (*latest <= *installed) return std::nullopt;
     if ((root.get("draft").is<bool>() && root.get("draft").get<bool>()) ||

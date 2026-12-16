@@ -93,7 +93,10 @@ fs::path knownFolder(REFGUID folder) {
 fs::path findCodex() {
     for (const auto& root : packageRoots()) {
         const auto binary = root / L"app" / L"resources" / L"codex.exe";
-        if (regularFile(binary)) return binary;
+        // WindowsApps may expose file attributes while denying execution outside the package.
+        Handle executable(CreateFileW(binary.c_str(), FILE_EXECUTE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr));
+        if (executable) return binary;
     }
     const auto desktopBin = knownFolder(FOLDERID_LocalAppData) / L"OpenAI" / L"Codex" / L"bin";
     std::error_code error;

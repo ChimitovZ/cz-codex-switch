@@ -89,7 +89,7 @@ int wmain(int argc, wchar_t** argv) {
         }
     }
     try {
-        require(!newerRelease(R"({"tag_name":"v1.2.0"})") &&
+        require(!newerRelease(R"({"tag_name":"v1.2.1"})") &&
                 !newerRelease(R"({"tag_name":"v1.1.9"})"), "same and older releases are ignored");
         const auto info = newerRelease(R"({"tag_name":"v1.10.0","assets":[{"name":"CzCodexSwitch.exe","state":"uploaded","size":650000,)"
             R"("digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",)"

@@ -128,7 +128,7 @@ std::optional<QuotaLimits> requestQuota(const fs::path& executable, const fs::pa
     const auto request = [&](bool catalog) -> std::optional<QuotaLimits> {
         Rpc rpc(executable, home, catalog, stop, deadline);
         try {
-            rpc.send(R"({"id":1,"method":"initialize","params":{"clientInfo":{"name":"cz_codex_switch","title":"CZ Codex Switch","version":"1.2.0"}}})" "\n");
+            rpc.send(R"({"id":1,"method":"initialize","params":{"clientInfo":{"name":"cz_codex_switch","title":"CZ Codex Switch","version":"1.2.1"}}})" "\n");
             rpc.response(1);
         } catch (const RpcError&) {
             throw RpcClosed{};
