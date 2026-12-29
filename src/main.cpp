@@ -64,6 +64,8 @@ struct Window {
     bool canReadCurrent = false, canSwitch = false;
     LoginProcess login;
     std::optional<Profile> pendingSwitch;
+    bool reopenDesktop = false;
+    ULONGLONG forceAfter = 0;
     ULONGLONG deadline = 0;
     ULONGLONG nextQuota = 0;
     fs::path quotaExecutable;
@@ -480,26 +482,29 @@ struct Window {
         }
         stopQuota();
         const auto running = findSessions();
-        if (running.otherCodex)
-            throw Failure{L"Завершите открытые сеансы Codex CLI и расширения IDE, затем повторите переключение."};
-        if (running.desktop.empty()) {
+        if (running.empty()) {
             switchNow(profile, false);
             return;
         }
         auto prompt = L"Переключить на " + profile.who.display +
-            L"?\n\nCodex Desktop будет закрыт и открыт после переключения. Дождитесь завершения активных задач.";
+            L"?\n\nОставшиеся процессы Codex, включая CLI и расширения IDE, будут завершены принудительно. "
+            L"Активные задачи могут прерваться.";
+        if (!running.desktop.empty())
+            prompt += L"\n\nCodex Desktop закроется и откроется после переключения.";
         if (MessageBoxW(hwnd, prompt.c_str(), title, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) {
             if (IsWindowVisible(hwnd)) startQuota();
             return;
         }
         pendingSwitch = profile;
-        deadline = GetTickCount64() + 12 * 1000;
+        reopenDesktop = !running.desktop.empty();
+        forceAfter = GetTickCount64() + (reopenDesktop ? 4000 : 0);
+        deadline = forceAfter + 5000;
         if (!SetTimer(hwnd, operationTimer, 250, nullptr)) {
             pendingSwitch.reset();
             throw Failure{L"Не удалось начать ожидание завершения Codex."};
         }
         requestDesktopClose(running.desktop);
-        setStatus(L"Ожидание завершения Codex Desktop…");
+        setStatus(L"Завершение процессов Codex…");
         buttons();
         SetFocus(cancelButton);
     }
@@ -627,15 +632,19 @@ struct Window {
             SetFocus(list);
         } else if (pendingSwitch) {
             const auto running = findSessions();
-            if ((!running.desktop.empty() || running.otherCodex) && GetTickCount64() < deadline) return;
+            const auto now = GetTickCount64();
+            if (!running.empty() && now < deadline) {
+                if (now >= forceAfter) running.terminateRemaining();
+                return;
+            }
             const auto target = *pendingSwitch;
             pendingSwitch.reset();
             KillTimer(hwnd, operationTimer);
             buttons();
             SetFocus(list);
-            if (!running.desktop.empty() || running.otherCodex)
-                throw Failure{L"Codex ещё запущен. Выйдите из него полностью, затем повторите переключение."};
-            switchNow(target, true);
+            if (!running.empty())
+                throw Failure{L"Не удалось завершить все процессы Codex. Проверьте права доступа и автозапуск расширений IDE. Аккаунт не изменён."};
+            switchNow(target, reopenDesktop);
         }
     }
 };

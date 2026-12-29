@@ -20,7 +20,9 @@ void openDesktop();
 
 struct Sessions {
     std::vector<DWORD> desktop;
-    bool otherCodex = false;
+    std::vector<DWORD> otherCodex;
+    bool empty() const { return desktop.empty() && otherCodex.empty(); }
+    void terminateRemaining() const;
 };
 Sessions findSessions();
 void requestDesktopClose(const std::vector<DWORD>& desktop);

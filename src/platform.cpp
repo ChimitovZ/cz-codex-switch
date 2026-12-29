@@ -72,12 +72,10 @@ std::vector<wchar_t> isolatedEnvironment(const fs::path& home) {
     return block;
 }
 
-bool isDesktopProcess(DWORD pid) {
-    Handle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid));
-    if (!process) return false;
+bool isDesktopProcess(HANDLE process) {
     wchar_t name[256]{};
     UINT32 length = static_cast<UINT32>(std::size(name));
-    return GetPackageFamilyName(process.value, &length, name) == ERROR_SUCCESS && !_wcsicmp(name, family);
+    return GetPackageFamilyName(process, &length, name) == ERROR_SUCCESS && !_wcsicmp(name, family);
 }
 
 } // namespace
@@ -239,10 +237,33 @@ Sessions findSessions() {
         if (!codex && !chatgpt) continue;
         DWORD session = 0;
         if (!ProcessIdToSessionId(entry.th32ProcessID, &session) || session != currentSession) continue;
-        if (isDesktopProcess(entry.th32ProcessID)) result.desktop.push_back(entry.th32ProcessID);
-        else if (codex) result.otherCodex = true;
+        Handle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID));
+        if (process && isDesktopProcess(process.value)) result.desktop.push_back(entry.th32ProcessID);
+        else if (codex) result.otherCodex.push_back(entry.th32ProcessID);
     } while (Process32NextW(snapshot.value, &entry));
+    if (GetLastError() != ERROR_NO_MORE_FILES) winError(L"Не удалось перечислить процессы");
     return result;
+}
+
+void Sessions::terminateRemaining() const {
+    // Recheck identity on the same handle used for termination in case a PID was reused.
+    auto stop = [](DWORD pid, bool packaged) {
+        Handle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, FALSE, pid));
+        if (!process) return;
+        DWORD session, current;
+        if (!ProcessIdToSessionId(pid, &session) ||
+            !ProcessIdToSessionId(GetCurrentProcessId(), &current) || session != current) return;
+        wchar_t path[32768];
+        DWORD size = static_cast<DWORD>(std::size(path));
+        if (!QueryFullProcessImageNameW(process.value, 0, path, &size)) return;
+        const auto name = fs::path(path).filename();
+        if (isDesktopProcess(process.value) != packaged) return;
+        if (!_wcsicmp(name.c_str(), L"codex.exe") ||
+            (packaged && !_wcsicmp(name.c_str(), L"ChatGPT.exe")))
+            TerminateProcess(process.value, ERROR_CANCELLED);
+    };
+    for (auto pid : desktop) stop(pid, true);
+    for (auto pid : otherCodex) stop(pid, false);
 }
 
 void requestDesktopClose(const std::vector<DWORD>& desktop) {
